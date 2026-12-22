@@ -1,9 +1,9 @@
 # Analytics database { #install_analytics_database } 
 
-DHIS2 allows for utilizing a dedicated analytics database for analytics tables. The supported database systems are:
+DHIS2 allows for utilizing a dedicated analytics database for analytics tables. The available database systems are:
 
 * [Apache Doris](https://doris.apache.org/)
-* [ClickHouse](https://clickhouse.com/)
+* [ClickHouse](https://clickhouse.com/) (experimental)
 
 
 ## How it works { #analytics_database_how_it_works }
@@ -66,6 +66,10 @@ analytics.connection.password = xxxx
 ```
 
 ### ClickHouse
+
+> **Note**
+>
+> ClickHouse support is experimental. We welcome bug reports and work to fix issues, but some features are missing and production use is still limited. See [Limitations](#analytics_database_limitations) above. Test analytics table generation and your key dashboards on a copy of your production database before adopting it.
 
 ClickHouse is a highly scalable data warehouse for real-time analytics. Refer to the [documentation portal](https://clickhouse.com/docs) for installation and configuration guidance.
 
