@@ -276,5 +276,7 @@
 | View User Within Managed Group                                       | F_USER_VIEW_WITHIN_MANAGED_GROUP                 |
 | Delete tracked entity instance and associated enrollments and events | F_TEI_CASCADE_DELETE                             |
 | Delete enrollment and associated events                              | F_ENROLLMENT_CASCADE_DELETE                      |
+| Manage granular read permissions of tracked entities                 | F_MANAGE_TRACKER_GRANULAR_ACCESS                 |
+| Delete tracked entities, enrollments, tracker events and relationships (only required if tracker granular access is enabled) | F_DELETE_TRACKER_RECORDS                         |
 | Edit expired data                                                    | F_EDIT_EXPIRED                                   |
 

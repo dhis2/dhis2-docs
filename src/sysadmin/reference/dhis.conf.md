@@ -498,6 +498,16 @@ login.security.email_2fa.enabled = on
 This section covers configuration properties specific to tracker.
 
 ```properties
+tracker.granular.access.enabled = on | off
+```
+
+Restricts who can read each individual tracked entity, on top of the existing tracker access control. Default is `off`. Superusers are not affected. See [granular access control](#webapi_tracker_granular_access) for how it works and its limitations.
+
+> **Caution**
+>
+> When this is turned on, tracked entities that nobody was given access to, including all the existing ones the first time, can only be read by superusers. Other users also need the `F_DELETE_TRACKER_RECORDS` authority to delete tracker data. Analytics is not restricted by this setting.
+
+```properties
 tracker.export.timeout = (seconds)
 ```
 

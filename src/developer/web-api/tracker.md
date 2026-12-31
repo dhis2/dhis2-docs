@@ -52,6 +52,7 @@ In this section, we will show and describe each of the objects used in the Track
 | enrollments | A list of enrollments owned by the tracked entity. | No | Yes | List of Enrollment | See Enrollment |
 | relationships | A list of relationships connected to the tracked entity. | No | Yes | List of Relationship | See Relationship |
 | programOwners | A list of organisation units with access through specific programs to this tracked entity. See "Program Ownership". | No | Yes | List of ProgramOwner | See section "Program Ownership" |
+| readPermission | Who can read the tracked entity. Only used if [granular access control](#webapi_tracker_granular_access) is on. | No | No | ReadPermission | {<br>"public": false,<br>"users": ["ABCDEF12345"],<br>"userGroups": ["ABCDEF12346"]<br>} |
 
 > **Note**
 >
@@ -780,6 +781,9 @@ All the children of a tracker object will be deleted if the user making the requ
 authorities `F_TEI_CASCADE_DELETE` and `F_ENROLLMENT_CASCADE_DELETE`.
 Relationships linked to an entity are always deleted, without the need of any authority.
 
+If [granular access control](#webapi_tracker_granular_access) is on, deleting tracked entities,
+enrollments, tracker events and relationships also requires the `F_DELETE_TRACKER_RECORDS` authority.
+
 ### CSV import
 
 To import events using CSV make a `POST` request with CSV body file and the `Content-Type` set to
@@ -1319,6 +1323,12 @@ otherwise specified.
 | E1323 | User: `{0}` has no write access to any program. | |
 | E1324 | User `{0}` has no ownership access to any program for the provided TrackedEntity: `{1}`. | |
 | E1325 | User: `{0}` has no read access to any program. | |
+| E1328 | User: `{0}` lacks `F_MANAGE_TRACKER_GRANULAR_ACCESS` authority to set the readPermission of TrackedEntity: `{1}`. | See [granular access control](#webapi_tracker_granular_access). |
+| E1329 | Could not find User: `{0}`, set in the readPermission of TrackedEntity: `{1}`. | |
+| E1330 | Could not find UserGroup: `{0}`, set in the readPermission of TrackedEntity: `{1}`. | |
+| E1331 | The readPermission of TrackedEntity: `{0}` is ignored because granular access control is disabled. | This is a warning. The tracked entity is imported without changing its access. |
+| E1332 | The readPermission of TrackedEntity: `{0}` cannot be public and also have users or user groups. | |
+| E1333 | User: `{0}` lacks `F_DELETE_TRACKER_RECORDS` authority to delete {1}: `{2}`. | Only if [granular access control](#webapi_tracker_granular_access) is on. |
 | E4000 | Relationship: `{0}` cannot link to itself | |
 | E4001 | Relationship Item `{0}` for Relationship `{1}` is invalid: an Item can link only one Tracker entity, Enrollment or Event. | |
 | E4006 | Could not find relationship Type: `{0}`. | |
@@ -1389,6 +1399,9 @@ Program you are importing, the import will be invalid.
 Users with the `ALL` authority will ignore the limits of sharing and organisation unit scopes when
 they import data. However, they can not import enrollments in organisation units that do not have
 access to the enrollment program.
+
+If [granular access control](#webapi_tracker_granular_access) is on, users also need read access to
+the tracked entity they import data for.
 
 #### Attributes and data values
 
@@ -1754,6 +1767,10 @@ Two endpoints are dedicated to tracked entities:
   - retrieves tracked entities matching given criteria
 - `GET /api/tracker/trackedEntities/{id}`
   - retrieves a tracked entity given the provided ID
+
+If [granular access control](#webapi_tracker_granular_access) is on, tracked entities the user has no
+read access to are left out of the collection, and requesting one by ID returns `404 Not Found`. The
+same applies to their enrollments, tracker events and relationships.
 
 If not otherwise specified, JSON is the default response for the `GET` method.
 The API also supports CSV export for single and collection endpoints. Furthermore, compressed
@@ -2943,8 +2960,8 @@ Only one parameter among `trackedEntity`, `enrollment`, `event` can be passed.
 ## Tracker access control { #webapi_tracker_access_control }
 
 Tracker has a few different concepts in regards to access control, like sharing, organisation unit
-scopes, ownership, and access levels. The following sections provide a short introduction to the
-different topics.
+scopes, ownership, access levels, and granular access control. The following sections provide a
+short introduction to the different topics.
 
 ### Metadata sharing { #webapi_tracker_metadata_sharing }
 
@@ -3151,7 +3168,151 @@ scope. It is also not possible to break the glass or gain temporary ownership in
 Note that it is still possible to transfer the ownership to another organisation unit. Only a user
 who has access to the data can transfer the ownership of a TrackedEntity-Program combination to
 another Organisation Unit. If ownership is transferred, the Owner Organisation Unit is updated.
-trackedEntities
+
+### Granular access control { #webapi_tracker_granular_access }
+
+Granular access control lets you decide who can read each individual tracked entity. It is meant for
+implementations where sharing, organisation units and ownership are not precise enough.
+
+It is an extra check on top of all the other access rules described in this chapter. It never gives a
+user access to data that the other rules deny. Users with the `ALL` authority (superusers) are not
+affected by it.
+
+Only tracked entities have their own list of who can read them. Enrollments, tracker events and
+relationships follow the tracked entities they belong to. Single events are not affected, as they
+have no tracked entity.
+
+#### Enabling granular access control
+
+Granular access control is off by default. A system administrator turns it on with
+`tracker.granular.access.enabled` in [`dhis.conf`](#install_tracker_configuration).
+
+> **Caution**
+>
+> As soon as granular access control is on:
+>
+> * Tracked entities that nobody was given access to can only be read by superusers. This includes
+>   all the tracked entities that existed before it was turned on for the first time.
+> * Users who are not superusers can no longer delete tracked entities, enrollments, tracker events
+>   and relationships, until they get the `F_DELETE_TRACKER_RECORDS` authority.
+>
+> Read the [limitations](#webapi_tracker_granular_access_limitations) before you turn it on.
+
+Access cannot be prepared in advance, as `readPermission` is ignored while granular access control is
+off. After turning it on, a superuser has to give access to the existing tracked entities by updating
+them with a [`readPermission`](#webapi_tracker_granular_access_read_permission). Until then, other
+users cannot read them or import data for them, so plan for this before turning it on in a system that
+is in use.
+
+Turning granular access control off makes all the data available again according to the other access
+rules. The access given to each tracked entity is kept, and applies again if it is turned back on.
+Tracked entities created while it is off have no access given to them, so only superusers can read
+them once it is turned back on.
+
+#### The `readPermission` field { #webapi_tracker_granular_access_read_permission }
+
+The `readPermission` field of a tracked entity lists who can read it:
+
+```json
+{
+  "trackedEntities": [
+    {
+      "trackedEntity": "Kj6vYde4LHh",
+      "trackedEntityType": "nEenWmSyUEp",
+      "orgUnit": "DiszpKrYNg8",
+      "readPermission": {
+        "public": false,
+        "users": ["xE7jOejl9FI"],
+        "userGroups": ["Rg8wusV7QYi", "wl5cDMuUhmF"]
+      }
+    }
+  ]
+}
+```
+
+| Property | Description |
+|---|---|
+| public | If `true`, everyone can read the tracked entity, as long as the other access rules allow it. When `true`, it cannot be combined with `users` or `userGroups`. |
+| users | UIDs of the users who can read the tracked entity. |
+| userGroups | UIDs of the user groups whose members can read the tracked entity. |
+
+If all of them are empty, only superusers can read the tracked entity.
+
+The field is only returned when granular access control is on, and only to superusers and users with
+the `F_MANAGE_TRACKER_GRANULAR_ACCESS` authority. The authority does not give access to the tracked
+entity itself, so these users only see the field on tracked entities they can read.
+
+#### Importing data
+
+A user has read access to a tracked entity if its `readPermission` includes the user, one of the
+user's groups, or everyone.
+
+Users who are not superusers need read access to a tracked entity to import any data related to it.
+The only exception is creating the tracked entity itself. Some operations also require an authority.
+All of this comes on top of the other access rules.
+
+| To do this | The user needs |
+|---|---|
+| **Tracked entities** | |
+| Create, without `readPermission` | Nothing extra |
+| Create, with only themselves in `readPermission` | Nothing extra |
+| Create, with anyone else in `readPermission` | `F_MANAGE_TRACKER_GRANULAR_ACCESS` |
+| Update, without `readPermission` | Read access |
+| Update, with `readPermission` | Read access and `F_MANAGE_TRACKER_GRANULAR_ACCESS` |
+| Delete | Read access and `F_DELETE_TRACKER_RECORDS` |
+| **Enrollments and tracker events** | |
+| Create or update | Read access to their tracked entity |
+| Delete | Read access to their tracked entity and `F_DELETE_TRACKER_RECORDS` |
+| **Relationships** | |
+| Create | Read access to the tracked entities on both sides |
+| Delete | Read access to the tracked entities on both sides and `F_DELETE_TRACKER_RECORDS` |
+
+When creating a tracked entity without `readPermission`, only superusers can read it afterwards. This
+has two consequences for other users:
+
+* They cannot read the tracked entity they just created.
+* They cannot create its enrollments, tracker events or relationships, not even in the same payload.
+  With the default `atomicMode`, nothing in the payload is imported.
+
+To avoid this, include the user in `readPermission` when creating the tracked entity.
+
+When updating a tracked entity:
+
+* Leaving out `readPermission` keeps the current access.
+* Sending `readPermission` replaces the current access. The new values are not merged with the
+  existing ones, so include everyone who should keep their access.
+* Sending `readPermission` requires the `F_MANAGE_TRACKER_GRANULAR_ACCESS` authority even if its
+  values have not changed.
+
+All users and user groups in `readPermission` must exist.
+
+If granular access control is off, `readPermission` is ignored and the import gives the warning
+`E1331`. Warnings are only included in the report if `reportMode` is `WARNINGS` or `FULL`.
+
+#### Deleting data
+
+Users who can read the tracked entity but lack the `F_DELETE_TRACKER_RECORDS` authority get the error
+`E1333`. The authority does not replace `F_TEI_CASCADE_DELETE` and `F_ENROLLMENT_CASCADE_DELETE`,
+which are still needed to delete a tracked entity with enrollments, or an enrollment with events.
+
+The authority is not needed for:
+
+* Deleting single events, or relationships between two single events.
+* Relationships that are deleted because one of their sides is deleted. This includes relationships
+  the user could not delete directly.
+
+#### Limitations { #webapi_tracker_granular_access_limitations }
+
+* **SMS** is not supported. For users who are not superusers, registering and enrolling a new person
+  by SMS fails, and deleting a tracker event by SMS requires read access to its tracked entity and
+  the `F_DELETE_TRACKER_RECORDS` authority.
+* **Data synchronization** only sends the tracked entities that the user running the job can read. It
+  also sends `readPermission`, if that user is allowed to see it. If granular access control is
+  on in the receiving instance:
+    * The users and user groups in `readPermission` must exist there too.
+    * The account used to synchronize should be a superuser. Otherwise, it needs read access to the
+      tracked entities, `F_MANAGE_TRACKER_GRANULAR_ACCESS` to import `readPermission`, and
+      `F_DELETE_TRACKER_RECORDS` to synchronize deletions.
 
 ## Working lists
 
