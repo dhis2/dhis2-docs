@@ -3198,10 +3198,18 @@ Granular access control is off by default. A system administrator turns it on wi
 >
 > Read the [limitations](#webapi_tracker_granular_access_limitations) before you turn it on.
 
+Access cannot be prepared in advance, as `readPermission` is ignored while granular access control is
+off. After turning it on, a superuser has to give access to the existing tracked entities by updating
+them with a [`readPermission`](#webapi_tracker_granular_access_read_permission). Until then, other
+users cannot read them or import data for them, so plan for this before turning it on in a system that
+is in use.
+
 Turning granular access control off makes all the data available again according to the other access
 rules. The access given to each tracked entity is kept, and applies again if it is turned back on.
+Tracked entities created while it is off have no access given to them, so only superusers can read
+them once it is turned back on.
 
-#### The `readPermission` field
+#### The `readPermission` field { #webapi_tracker_granular_access_read_permission }
 
 The `readPermission` field of a tracked entity lists who can read it:
 
@@ -3273,7 +3281,7 @@ When updating a tracked entity:
 * Leaving out `readPermission` keeps the current access.
 * Sending `readPermission` replaces the current access. The new values are not merged with the
   existing ones, so include everyone who should keep their access.
-* Sending `readPermission` requires the `F_MANAGE_TRACKER_GRANULAR_ACCESS` authority even if its 
+* Sending `readPermission` requires the `F_MANAGE_TRACKER_GRANULAR_ACCESS` authority even if its
   values have not changed.
 
 All users and user groups in `readPermission` must exist.
@@ -3292,8 +3300,6 @@ The authority is not needed for:
 * Deleting single events, or relationships between two single events.
 * Relationships that are deleted because one of their sides is deleted. This includes relationships
   the user could not delete directly.
-* [Merging tracked entities](#merging-tracked-entities), which only requires
-  `F_TRACKED_ENTITY_MERGE`, even though the duplicate is deleted.
 
 #### Limitations { #webapi_tracker_granular_access_limitations }
 
